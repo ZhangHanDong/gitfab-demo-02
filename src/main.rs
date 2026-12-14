@@ -95,14 +95,6 @@ fn parse_title(body: &[u8]) -> Result<String, Reply> {
 
 /// Strictly parse a positive integer id: ASCII digits only, no sign, no overflow, >= 1.
 fn parse_id(segment: &str) -> Option<u64> {
-    if segment.is_empty()
-        || !segment.bytes().all(|b| b.is_ascii_digit())
-        || segment.len() > 1 && segment.starts_with('0')
-    {
-        // Allow "0" to be parsed then rejected as non-positive; reject leading zeros
-        // of multi-digit ids is not required, but keeping it strict is harmless for
-        // lookup since no task has such an id. Simpler: just parse digits.
-    }
     if segment.is_empty() || !segment.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -123,7 +115,6 @@ fn handle(store: &mut Store, method: &str, path: &str, body: &[u8]) -> Reply {
             200,
             Value::Array(store.tasks.values().map(Task::to_json).collect()),
         ),
-        ("DELETE", "/tasks") => missing(),
         _ => {
             let rest = match path.strip_prefix("/tasks/") {
                 Some(r) => r,
@@ -226,7 +217,7 @@ mod tests {
         create(&mut s, "a");
         create(&mut s, "b");
         create(&mut s, "c");
-        let (status, v) = handle(&mut s, "DELETE", "/tasks/2", b"");
+        let (status, _) = handle(&mut s, "DELETE", "/tasks/2", b"");
         assert_eq!(status, 204);
 
         let (status, v) = handle(&mut s, "GET", "/tasks", b"");
@@ -243,7 +234,15 @@ mod tests {
     #[test]
     fn invalid_json_variants() {
         let mut s = Store::new();
-        for body in [b"not json".as_slice(), b"[]".as_slice(), b"\"str\"".as_slice(), b"{}".as_slice(), b"{\"title\":5}".as_slice(), b"{\"title\":null}".as_slice(), &[0xff, 0xfe]] {
+        for body in [
+            b"not json".as_slice(),
+            b"[]".as_slice(),
+            b"\"str\"".as_slice(),
+            b"{}".as_slice(),
+            b"{\"title\":5}".as_slice(),
+            b"{\"title\":null}".as_slice(),
+            &[0xff, 0xfe],
+        ] {
             let (status, v) = handle(&mut s, "POST", "/tasks", body);
             assert_eq!(status, 400, "body: {:?}", body);
             assert_eq!(v, json!({"error": "invalid_json"}));
@@ -258,7 +257,9 @@ mod tests {
         assert_eq!(v, json!({"error": "title_empty"}));
 
         // unicode whitespace is trimmed
-        let (status, v) = handle(&mut s, "POST", "/tasks", b"{\"title\":\"\u{00A0}\u{3000} \"}");
+        let ws_title = "\u{00A0}\u{3000} ";
+        let body = json!({"title": ws_title}).to_string();
+        let (status, v) = handle(&mut s, "POST", "/tasks", body.as_bytes());
         assert_eq!(status, 400);
         assert_eq!(v, json!({"error": "title_empty"}));
 

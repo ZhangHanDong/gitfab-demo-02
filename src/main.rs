@@ -168,9 +168,7 @@ fn handle(store: &mut Store, method: &str, path: &str, body: &[u8]) -> Reply {
 
 fn main() -> ExitCode {
     let mut store = Store::new();
-    runtime::serve(BODY_LIMIT, |method, path, body| {
-        handle(&mut store, method, path, body)
-    })
+    increment::serve(BODY_LIMIT, &mut store)
 }
 
 #[cfg(test)]

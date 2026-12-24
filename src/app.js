@@ -49,6 +49,7 @@ function render(view) {
   const rows = document.createDocumentFragment();
   for (const task of view.items) {
     const row = document.createElement('li');
+    row.dataset.taskId = String(task.id);
     const title = document.createElement('span');
     title.textContent = task.title;
     row.append(title);
@@ -118,6 +119,13 @@ async function testChineseDraft() {
   const original = draft.value;
   const sample = '  尚未提交的中文草稿：整理清单，明天核对！  ';
   try {
+    output.dataset.result = 'running';
+    const snapshot = await request('/tasks');
+    const expected = {
+      all: snapshot,
+      open: snapshot.filter(task => !task.completed),
+      done: snapshot.filter(task => task.completed)
+    };
     draft.value = sample;
     draft.dispatchEvent(new Event('input', { bubbles: true }));
     for (const key of ['all', 'open', 'done', 'all']) {
@@ -128,13 +136,42 @@ async function testChineseDraft() {
       if (button.getAttribute('aria-pressed') !== 'true' || selected !== key) {
         throw new Error(`筛选未切换：${key}`);
       }
+      for (const name of ['all', 'open', 'done']) {
+        const control = filters.find(item => item.dataset.filter === name);
+        const count = document.getElementById(`count-${name}`);
+        if (control.getAttribute('aria-pressed') !== String(name === key)) {
+          throw new Error(`筛选选中状态错误：${key}/${name}`);
+        }
+        if (count.textContent !== String(expected[name].length)) {
+          throw new Error(`全局计数错误：${key}/${name}`);
+        }
+      }
+      const rows = Array.from(document.querySelectorAll('#tasks > li'));
+      if (rows.length !== expected[key].length) {
+        throw new Error(`列表长度错误：${key}`);
+      }
+      rows.forEach((row, index) => {
+        const task = expected[key][index];
+        if (row.dataset.taskId !== String(task.id) ||
+            row.querySelector('span').textContent !== task.title ||
+            row.classList.contains('done') !== task.completed) {
+          throw new Error(`任务顺序、标题或完成状态错误：${key}/${index}`);
+        }
+      });
+      if (statusLine.textContent !== (rows.length ? '' : '当前筛选下暂无任务')) {
+        throw new Error(`空列表提示错误：${key}`);
+      }
       const current = document.getElementById('draft');
       if (current !== draft || current.value !== sample) {
         throw new Error(`中文草稿发生变化：${key}`);
       }
+      const unchanged = await request('/tasks');
+      if (JSON.stringify(unchanged) !== JSON.stringify(snapshot)) {
+        throw new Error(`筛选后原清单发生变化：${key}`);
+      }
     }
     output.dataset.result = 'pass';
-    output.textContent = '通过：三种筛选均保留未提交中文草稿';
+    output.textContent = '通过：三种筛选的列表、顺序和全局计数正确，原清单与未提交中文草稿均未改变';
   } catch (error) {
     output.dataset.result = 'fail';
     output.textContent = error.message;

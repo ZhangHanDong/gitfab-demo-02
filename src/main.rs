@@ -1,3 +1,4 @@
+mod increment;
 mod runtime;
 
 use runtime::{Reply, missing};
@@ -115,6 +116,9 @@ fn handle(store: &mut Store, method: &str, path: &str, body: &[u8]) -> Reply {
             200,
             Value::Array(store.tasks.values().map(Task::to_json).collect()),
         ),
+        ("GET", path) if path.starts_with("/tasks/view/") => {
+            increment::view(store, &path["/tasks/view/".len()..])
+        }
         _ => {
             let rest = match path.strip_prefix("/tasks/") {
                 Some(r) => r,

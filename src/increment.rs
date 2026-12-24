@@ -29,6 +29,61 @@ pub(super) fn view(store: &Store, filter: &str) -> Reply {
 }
 
 #[cfg(test)]
+mod page_tests {
+    use crate::{Store, handle};
+    use serde_json::json;
+
+    const HTML: &str = include_str!("index.html");
+    const JS: &str = include_str!("app.js");
+    const CSS: &str = include_str!("app.css");
+
+    #[test]
+    fn draft_is_outside_the_replaceable_list_and_filter_controls() {
+        let (form, rest) = HTML.split_once("</form>").unwrap();
+        assert_eq!(HTML.matches("id=\"draft\"").count(), 1);
+        assert!(form.contains("<input id=\"draft\""));
+        assert!(!form.contains("data-filter="));
+        assert!(rest.contains("<ul id=\"tasks\""));
+        assert!(HTML.contains("src=\"./app.js\""));
+        assert!(HTML.contains("href=\"./app.css\""));
+        assert!(!CSS.trim().is_empty());
+        for key in ["all", "open", "done"] {
+            let selector = format!("type=\"button\" data-filter=\"{key}\"");
+            assert_eq!(rest.matches(selector.as_str()).count(), 1);
+            assert!(rest.contains(&format!("id=\"count-{key}\"")));
+        }
+        let (_, handlers) = JS.split_once("function render(view) {").unwrap();
+        let (filter_path, _) = handlers.split_once("form.addEventListener('submit'").unwrap();
+        assert!(filter_path.contains("list.replaceChildren(rows)"));
+        assert!(filter_path.contains("/tasks/view/${filter}"));
+        assert!(!filter_path.contains("draft.value"));
+        assert!(!filter_path.contains("form.reset("));
+        assert!(!filter_path.contains("innerHTML"));
+    }
+
+    #[test]
+    fn browser_regression_uses_real_filter_controls_and_read_only_views() {
+        assert!(JS.contains("#test-chinese-draft"));
+        assert!(JS.contains("button.click()"));
+        assert!(JS.contains("current !== draft || current.value !== sample"));
+        let mut store = Store::new();
+        let body = json!({"title": "已保存的中文任务"}).to_string();
+        let (status, saved) = handle(&mut store, "POST", "/tasks", body.as_bytes());
+        assert_eq!(status, 201);
+        for filter in ["all", "open", "done", "all"] {
+            let path = format!("/tasks/view/{filter}");
+            let (status, view) = handle(&mut store, "GET", &path, b"");
+            assert_eq!(status, 200);
+            assert_eq!(view["counts"], json!({"all": 1, "open": 1, "done": 0}));
+            let expected = if filter == "done" { json!([]) } else { json!([saved]) };
+            assert_eq!(view["items"], expected);
+            assert_eq!(handle(&mut store, "GET", "/tasks", b""), (200, json!([saved])));
+            assert_eq!(store.next_id, 2);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use crate::{Store, handle};
     use serde_json::{Value, json};

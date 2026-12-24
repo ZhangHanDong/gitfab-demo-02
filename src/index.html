@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>任务清单</title>
+  <link rel="stylesheet" href="./app.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>任务清单</h1>
+    <form id="create-task">
+      <label for="draft">新任务</label>
+      <div class="entry">
+        <input id="draft" name="title" type="text" placeholder="输入任务内容" required>
+        <button type="submit">添加</button>
+      </div>
+    </form>
+    <nav aria-label="筛选任务">
+      <button type="button" data-filter="all" aria-pressed="true">全部 <span id="count-all">0</span></button>
+      <button type="button" data-filter="open" aria-pressed="false">未完成 <span id="count-open">0</span></button>
+      <button type="button" data-filter="done" aria-pressed="false">已完成 <span id="count-done">0</span></button>
+    </nav>
+    <p id="status" role="status"></p>
+    <ul id="tasks" aria-label="任务列表"></ul>
+    <output id="regression" hidden></output>
+  </main>
+</body>
+</html>
